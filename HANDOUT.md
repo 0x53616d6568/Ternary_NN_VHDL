@@ -128,7 +128,11 @@ sudo ./install_digilent.sh /opt/Xilinx/14.7/ISE_DS/ISE
 ```
 
 This installs the Adept Runtime 2.13.1, the FTDI D2XX driver and the
-`libCseDigilent` Xilinx plugin. A udev rule grants non-root access:
+`libCseDigilent` Xilinx plugin. The standalone Adept `.deb` route, the
+`djtgcfg` verification steps and the USB-UART notes are in
+**[`digilent-adept-install.md`](digilent-adept-install.md)**.
+
+A udev rule grants non-root access:
 
 ```udev
 # /etc/udev/rules.d/99-digilent-nexys3.rules

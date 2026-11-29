@@ -100,6 +100,8 @@ Testbenches: `tb_NumberRecognition` (end-to-end), `tb_WalshHadamard`,
 
 - `test_gui_pipeline.py` — 19-test GUI regression suite
 - `model/mnist_h32mild.pt` — **the deployed checkpoint** (94.26% val)
+- `HANDOUT.md` — build/timing/deployment update write-up
+- `digilent-adept-install.md` — JTAG and USB-UART driver install guide
 - `scripts/ise_build.tcl` — ISE 14.7 build flow (synthesis, map, par, bitgen)
 - `scripts/validate.py` — one-command static + simulation validator
 - `constraints/Nexys3Top.ucf` — pin constraints
