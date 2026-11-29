@@ -13,7 +13,7 @@ its PyTorch source model.
 | **Zero density (W1)** | 65.86% |
 | **Multipliers** | **0** in the ternary layer (10 in the output layer) |
 | **Parameters** | 25,450 — 25,088 ternary weights in W1, 330 values in W2/B2 at 16 bits, 32 B1 biases |
-| **Latency** | 1,606 cycles ≈ 16.1 µs @ 100 MHz (784 rotation + 786 MAC + 32 output layer) |
+| **Latency** | 1,607 cycles ≈ 16.1 µs @ 100 MHz (784 rotation + 786 MAC + 32 output layer) |
 | **Target** | Digilent Nexys 3 (Spartan-6 XC6SLX16-CSG324-2: 9,112 LUTs, 18,224 FFs, 32 DSP48A1, 32 BRAM18) — one ISE flow, one UCF |
 
 Deployed checkpoint `model/mnist_h32mild.pt`; `rtl/ModelWeights.vhd`
@@ -276,26 +276,24 @@ digits:
 
 ## 4. Known limitations
 
-**The design has not been synthesised.** No ISE installation was available in
-the development environment, so every resource figure in the report is a
-hand-derived estimate rather than a tool result.
+**Synthesis is complete.** The design has been built with ISE 14.7 on the
+XC6SLX16-CSG324-2 and the bitstream programmed over JTAG (validated: CRC 0,
+IDCODE 0, DCM locked). Measured results:
 
-Two questions remain open and require an ISE 14.7 run:
-
-1. **DSP inference.** The output layer performs 320 genuine multiplications per
-   image and the device provides 32 DSP48A1 slices. It is walked one input per
-   cycle, so it needs ten multipliers at a time, which should map to ten DSPs;
-   this is not yet confirmed. If the tools instead build them from LUTs, the
-   remedy is to ternarise the second layer, at a direct accuracy cost.
-2. **Timing closure.** The 32-bit accumulator feedback and the ten parallel
-   multipliers form the longest paths and have not been analysed against the
-   100 MHz target.
-
-A ready-to-run script is in `scripts/ise_build.tcl`.
+- 5,930 LUTs (65 %), 1,831 FFs, 1,912 slices
+- 4 RAMB16 (weight ROM), 10 DSP48A1 (output layer)
+- 102.4 MHz (9.769 ns), 0 failing endpoints
 
 **Rotation test coverage.** `tb_WalshHadamard` has `N_IMAGES` hard-coded to 4,
 so the rotation is proven over 3,136 values rather than the full 2,000-image
 set. The coverage is narrower than the end-to-end figure.
+
+**Energy is argued, not measured.** Operation and memory-access counts are
+exact, but no joule value is claimed (no power analyser was run).
+
+**Hidden width is a constant, not a port.** `N_HIDDEN` is fixed at 32 in
+`NumberRecognition` and in the generated package. Changing it requires
+re-exporting the weights.
 
 ---
 

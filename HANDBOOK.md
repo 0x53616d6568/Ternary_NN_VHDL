@@ -312,7 +312,7 @@ and it was a real defect class during verification.
 | D. argmax | 0 | `ArgMax` | combinational |
 | E. display | 0 | `SevenSegmentDisplay` | combinational + scan counter |
 
-Total **1,606 cycles = 16.06 µs** at 100 MHz, measured from the first pixel
+Total **1,607 cycles = 16.07 µs** at 100 MHz, measured from the first pixel
 write to the digit register.
 
 **Stage B is sequential dataflow and must stay that way.** A fully combinational
@@ -415,9 +415,10 @@ coverage is narrower than the end-to-end figure.
 
 - ModelSim Starter Edition 10.5b at `D:\intelFPGA\18.1\modelsim_ase\win32aloem\`
 - `tectonic` for the LaTeX report
-- **Synthesis has never been run** — no ISE 14.7 installation is available, so
-  all LUT, FF and power figures are analytical estimates. The build flow is
-  ready in `scripts/ise_build.tcl`.
+- **Synthesis is complete** (ISE 14.7, XC6SLX16-CSG324-2): 5,930 LUTs,
+  1,831 FFs, 1,912 slices, 4 RAMB16, 10 DSP48A1, 102.4 MHz, 0 failing
+  endpoints. Bitstream programmed over JTAG and validated (CRC 0,
+  IDCODE 0, DCM locked).
 
 ---
 

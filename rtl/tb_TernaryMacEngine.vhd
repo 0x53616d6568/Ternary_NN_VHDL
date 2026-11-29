@@ -81,15 +81,22 @@ architecture simulation of tb_TernaryMacEngine is
   signal bias_s : std_logic_vector(N_HIDDEN * ACC_WIDTH - 1 downto 0) := BIAS;
   signal w_data : std_logic_vector(N_HIDDEN * 2 - 1 downto 0) := (others => '0');
 
-  -- Stands in for the rotation memory: the engine addresses one activation per
-  -- cycle and gets it combinationally, exactly as the real RAM does.
+  -- Stands in for the rotation memory. The real WalshHadamard read port is
+  -- registered, so the activation arrives one cycle after the address is
+  -- presented; model that here so the testbench matches the hardware timing.
   type act_mem_t is array (0 to N_INPUTS - 1) of std_logic_vector(X_WIDTH - 1 downto 0);
   signal act_mem : act_mem_t := (others => (others => '0'));
   signal x_value : std_logic_vector(X_WIDTH - 1 downto 0) := (others => '0');
 begin
   clk <= not clk after CLOCK_PERIOD / 2;
 
-  x_value <= act_mem(to_integer(unsigned(x_addr)));
+  -- Registered read, matching the WalshHadamard lane-bank port.
+  act_read : process(clk)
+  begin
+    if rising_edge(clk) then
+      x_value <= act_mem(to_integer(unsigned(x_addr)));
+    end if;
+  end process;
 
   -- Synchronous weight ROM. The engine's contract is that the word for the
   -- address it presents arrives on the NEXT cycle, which is what lets the real

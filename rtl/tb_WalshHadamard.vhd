@@ -93,6 +93,8 @@ begin
       chunk := 0;
       for index in 0 to N_INPUTS - 1 loop
         rd_addr <= std_logic_vector(to_unsigned(index, 10));
+        -- Registered read port: wait one clock for the value to arrive.
+        wait until rising_edge(clk);
         wait for 1 ns;
         -- textio concatenates bare writes, so each value needs its own leading
         -- space or the numbers run together on the line.

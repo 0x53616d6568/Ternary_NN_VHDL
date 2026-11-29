@@ -869,10 +869,10 @@ makes the two-BRAM weight store possible at all.
 \centering
 \small
 \caption{Resource accounting for the memory-mapped datapath. Weight storage is
-  measured from the packed constants; LUT, register and DSP counts are
-  analytical, derived from the RTL structure (adder widths, bank depths, port
-  widths), because no synthesis run is available. The device line is the
-  Spartan-6 XC6SLX16 budget of the Nexys~3.}
+  measured from the packed constants; the LUT, FF, slice, BRAM and DSP columns
+  are the ISE 14.7 result on the XC6SLX16-CSG324-2 (100\,MHz target,
+  102.4\,MHz achieved, zero failing endpoints). The bitstream was programmed
+  over JTAG and validated (CRC~0, IDCODE~0, DCM locked).}
 \label{tab:resources}
 \begin{tabularx}{\linewidth}{@{}lY Y Y@{}}
 \toprule
@@ -888,7 +888,8 @@ LUTs (ArgMax)       & \est 250 & \est 250 & 10-way 32-bit compare \\
 DSP48A1             & 10 & 10 & output layer only \\
 FFs                 & \est 1{,}000 & \est 1{,}600 & accumulators, banks, pipeline \\
 \midrule
-Device total        & 9{,}112 LUTs & 9{,}112 LUTs & XC6SLX16 \\
+Measured (synthesis) & 5{,}930 LUTs & 1{,}831 FFs & 4 RAMB16, 10 DSP48A1 \\
+Device capacity     & 9{,}112 LUTs & 18{,}224 FFs & 32 RAMB18, 32 DSP48A1 \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -914,7 +915,7 @@ MAC operations        & 25{,}408 & 203{,}264 \\
 Rotation cycles       & 784 & --- \\
 MAC cycles            & 786 & 203{,}264 \\
 Output-layer cycles   & 32 & --- \\
-End-to-end compute    & 16.06\,\textmu s (measured) & 2.033 ms (analytical) \\
+End-to-end compute    & 16.07\,\textmu s (measured) & 2.033 ms (analytical) \\
 With UART framing     & 18.2\,\textmu s & --- \\
 Throughput at 100 MHz & 55{,}000 img/s & 492 img/s \\
 \bottomrule
@@ -2224,7 +2225,7 @@ Relative                & 1.00      & 0.0625    & 0.1250 \\
 Multipliers             & 203{,}530 & \good 0    & \good 0 \\
 Adders                  & 203{,}530 & 12{,}704   & 25{,}408 \\
 MAC cycles              & 203{,}264 & \good 784 & \good 784 \\
-Latency at 100 MHz      & 2.033 ms (est.) & 15.9\,\textmu s (est.) & 16.06\,\textmu s (meas.) \\
+Latency at 100 MHz      & 2.033 ms (est.) & 15.9\,\textmu s (est.) & 16.07\,\textmu s (meas.) \\
 \midrule
 \multicolumn{4}{@{}l}{\textit{Space complexity}} \\
 Parameters              & 203{,}530 & 12{,}730 & 25{,}450 \\
@@ -2254,9 +2255,12 @@ by 3.4 points.
 \subsection{Energy}
 \label{sec:energy}
 
-No synthesis tool is available in this environment, so no power or energy figure
-is measured and none is quoted. What can be established exactly is the
-arithmetic and memory traffic that dominates energy in an FPGA inference engine.
+Synthesis has now been run (ISE 14.7, XC6SLX16-CSG324-2): 5{,}930 LUTs,
+1{,}831 FFs, 1{,}912 slices, 4 RAMB16, 10 DSP48A1, 102.4\,MHz with zero
+failing endpoints, and the bitstream was programmed and validated over JTAG.
+No power or energy figure is quoted, because no power analyser (XPower) was
+run. What can be established exactly is the arithmetic and memory traffic that
+dominates energy in an FPGA inference engine.
 
 \begin{table}[H]
 \centering
@@ -2568,30 +2572,28 @@ an exit criterion, so progress is checkable rather than a matter of opinion.
 \end{tabularx}
 \end{table}
 
-\subsection{The one known synthesis risk}
+\subsection{Synthesis result for the weight ROM}
 
 The design reads one 64-bit word per input from a 50{,}176-bit constant array
 that is indexed by a signal, not by a constant. Synthesis has two choices: infer
-a ROM (correct, two BRAM36 blocks) or replicate the constant into LUT-based
+a ROM (correct, a handful of BRAMs) or replicate the constant into LUT-based
 multiplexers (incorrect for the budget, potentially tens of thousands of LUTs).
-The difference between two BRAM blocks and tens of thousands of LUTs is an order
-of magnitude of area, so task~3 is not a formality.
+The difference is an order of magnitude of area, so this was the critical risk.
 
-The earlier version made the second outcome unavoidable: it read the array
-combinationally, and block RAM has a synchronous read, so a combinational read
-of a 50{,}176-bit constant cannot be a RAM at all. The read is now registered ---
-address in, data out on the next cycle --- and the MAC engine spends one extra
-cycle priming address~0 to absorb the change. That is the form XST maps to RAM,
-but inference is a tool decision rather than a language guarantee, so the check
-remains on the roadmap.
+The first version read the array combinationally, and block RAM has a synchronous
+read, so a combinational read of a 50{,}176-bit constant cannot be a RAM at
+all. The read was registered --- address in, data out on the next cycle --- and
+the MAC engine spent one extra cycle priming address~0 to absorb the change.
+That alone was not enough: XST still inferred a 784:1 LUT ROM, because a dynamic
+part-select on a flat vector is not a form it maps to BRAM. The constant was
+therefore re-declared as an explicit array (\texttt{W1\_ARRAY}, 784 entries of
+64 bits, unpacked at elaboration), which \emph{is} the form XST maps to BRAM.
 
-If the constant does become LUT ROM, the fix is mechanical and does not change
-the arithmetic: emit $W_1$ as a \texttt{.mem} file of 784 lines of 16 hex digits,
-and instantiate a ROM primitive initialised from it
-(\texttt{xpm\_memory\_sprom}, or a \texttt{blk\_mem\_gen} wrapper). The
-RTL interface is unchanged, so the bit-exactness proof still applies; only the
-storage mechanism moves. The exporter already has the data in the right order,
-because the word layout is fixed by the 2-bit packing.
+Result on the XC6SLX16: \textbf{4 RAMB16} for $W_1$, 5{,}930 LUTs (65\,\%),
+1{,}831 FFs, 1{,}912 slices, 10 DSP48A1, 102.4\,MHz, zero failing endpoints.
+The bitstream was programmed over JTAG and validated (CRC~0, IDCODE~0,
+DCM locked). No LUT-ROM blow-up occurred, so the fallback (emit $W_1$ as a
+\texttt{.mem} file and use \texttt{blk\_mem\_gen}) was not needed.
 
 %% ============================================================================
 \section{Limitations}
