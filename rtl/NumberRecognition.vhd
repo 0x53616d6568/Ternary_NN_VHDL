@@ -69,6 +69,27 @@ architecture structural of NumberRecognition is
   constant SUM_WIDTH   : integer := 6;
   constant W2_WIDTH    : integer := 16;
 
+  -- The flat W1_PACKED_INIT constant is sliced into one word per input here.
+  -- XST can only infer block RAM from an array indexed by a signal/variable;
+  -- a dynamic part-select on a flat vector (W1_PACKED_INIT(a*64+63 downto
+  -- a*64)) is built as LUT ROM instead. That LUT ROM was the critical path
+  -- (19 ns) and consumed most of the LX16's LUTs. Declaring the array
+  -- explicitly lets the 784 x 64-bit table map to BRAM.
+  type w1_array_t is array (0 to N_INPUTS - 1) of
+    std_logic_vector(N_HIDDEN * 2 - 1 downto 0);
+
+  function unpack_w1 return w1_array_t is
+    variable r : w1_array_t;
+  begin
+    for i in 0 to N_INPUTS - 1 loop
+      r(i) := W1_PACKED_INIT((i + 1) * (N_HIDDEN * 2) - 1
+                             downto i * (N_HIDDEN * 2));
+    end loop;
+    return r;
+  end function;
+
+  constant W1_ARRAY : w1_array_t := unpack_w1;
+
   type state_type is (IDLE, MAC_RUN, DENSE_RUN, DONE);
   signal state : state_type := IDLE;
 
@@ -137,8 +158,7 @@ begin
   begin
     if rising_edge(clk) then
       a := to_integer(unsigned(w_addr));
-      w_data <= W1_PACKED_INIT(a * (N_HIDDEN * 2) + N_HIDDEN * 2 - 1
-                               downto a * (N_HIDDEN * 2));
+      w_data <= W1_ARRAY(a);
     end if;
   end process;
 
@@ -148,8 +168,7 @@ begin
       N_HIDDEN     => N_HIDDEN,
       ACC_WIDTH    => ACC_WIDTH,
       HIDDEN_WIDTH => HIDDEN_WIDTH,
-      X_WIDTH      => X_WIDTH,
-      BIASES       => B1_INIT
+      X_WIDTH      => X_WIDTH
     )
     port map (
       clk         => clk,
@@ -160,6 +179,7 @@ begin
       w_read_data => w_data,
       x_addr      => x_addr,
       x_value     => x_value,
+      BIASES      => B1_INIT,
       hidden      => hidden
     );
 

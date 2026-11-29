@@ -17,8 +17,11 @@
 --     the 784 x 64-bit weight table become one block RAM instead of a 784:1
 --     multiplexer built from LUTs. The engine therefore spends one cycle
 --     priming address 0 before it can consume the first word.
---   * activations: `x_addr` out, `x_value` in, asynchronous, so the rotated
---     value is available in the same cycle as the index.
+--   * activations: `x_addr` out, `x_value` in, SYNCHRONOUS, matching the weight
+--     port. The WalshHadamard read is registered so its bank address decode is
+--     not on the accumulator's clock-to-clock path. The engine therefore
+--     presents the same one-ahead address on `x_addr` that it presents on
+--     `w_read_addr`, and both operands arrive together on the next cycle.
 --
 -- Dataflow, across the whole engine:
 --
@@ -42,10 +45,7 @@ entity TernaryMacEngine is
     HIDDEN_WIDTH : integer := 8;
     HIDDEN_MAX   : integer := 127;
     X_WIDTH      : integer := 4;
-    ADDR_WIDTH   : integer := 10;
-    -- Bias vector, passed in rather than imported, so this engine can be
-    -- instantiated at any depth without a package dependency.
-    BIASES       : in  std_logic_vector(N_HIDDEN * ACC_WIDTH - 1 downto 0) := (others => '0')
+    ADDR_WIDTH   : integer := 10
   );
   port (
     clk          : in  std_logic;
@@ -56,6 +56,9 @@ entity TernaryMacEngine is
     w_read_data  : in  std_logic_vector(N_HIDDEN * 2 - 1 downto 0);
     x_addr       : out std_logic_vector(ADDR_WIDTH - 1 downto 0);
     x_value      : in  std_logic_vector(X_WIDTH - 1 downto 0);
+    -- Bias vector, passed in rather than imported, so this engine can be
+    -- instantiated at any depth without a package dependency.
+    BIASES       : in  std_logic_vector(N_HIDDEN * ACC_WIDTH - 1 downto 0) := (others => '0');
     hidden       : out std_logic_vector(N_HIDDEN * HIDDEN_WIDTH - 1 downto 0)
   );
 end TernaryMacEngine;
@@ -87,7 +90,7 @@ begin
               index + 1;
 
   w_read_addr <= std_logic_vector(to_unsigned(addr_sel, ADDR_WIDTH));
-  x_addr      <= std_logic_vector(to_unsigned(index, ADDR_WIDTH));
+  x_addr      <= std_logic_vector(to_unsigned(addr_sel, ADDR_WIDTH));
 
   -- The activation is zero until the first weight word has arrived.
   x_now <= (others => '0') when primed = '0' else x_value;

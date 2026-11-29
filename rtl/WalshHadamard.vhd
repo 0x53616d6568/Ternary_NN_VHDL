@@ -104,6 +104,11 @@ architecture rtl of WalshHadamard is
   signal bank   : bank_set_t;
   signal active : std_logic := '0';
   signal done   : std_logic := '0';
+  -- Registered read port. A combinational read made the bank's distributed
+  -- RAM address decode part of the MAC engine's index -> accumulator path,
+  -- which was 13.8 ns. Registering here breaks that path; the engine presents
+  -- the lookahead address one cycle early to compensate.
+  signal rd_data_reg : std_logic_vector(OUT_WIDTH - 1 downto 0) := (others => '0');
 
   signal pixel : std_logic_vector(1 downto 0) := "00";
   signal k_in_block : integer range 0 to BLOCK_SIZE - 1;
@@ -185,20 +190,19 @@ begin
   -- (a mod BLOCK_SIZE) at depth (a / BLOCK_SIZE). The bank select is a small
   -- multiplexer over BLOCK_SIZE memories, not a 784-way register mux.
   --
-  -- `bank` must be in the sensitivity list as well as `rd_addr`. Without it the
-  -- process only re-runs when the address changes, so a read of the address the
-  -- port already holds returns whatever was in the bank the last time the
-  -- address moved. The symptom is a single stale entry: address 0 is X on the
-  -- first image, because rd_addr is 0 from time zero and the bank is written
-  -- while the address never changes. Synthesis ignores sensitivity lists, so
-  -- the hardware is the same combinational read either way; this is purely a
-  -- simulation-correctness fix.
-  process(rd_addr, bank)
+  -- Registered read port. Lanes are interleaved, so output address a lives in
+  -- bank (a mod BLOCK_SIZE) at depth (a / BLOCK_SIZE). The bank select is a
+  -- small multiplexer over BLOCK_SIZE memories, not a 784-way register mux.
+  read_port : process(clk)
     variable lane : integer range 0 to BLOCK_SIZE - 1;
     variable depth : integer range 0 to BANK_DEPTH - 1;
   begin
-    lane  := to_integer(unsigned(rd_addr)) mod BLOCK_SIZE;
-    depth := to_integer(unsigned(rd_addr)) / BLOCK_SIZE;
-    rd_data <= bank(lane)(depth);
+    if rising_edge(clk) then
+      lane  := to_integer(unsigned(rd_addr)) mod BLOCK_SIZE;
+      depth := to_integer(unsigned(rd_addr)) / BLOCK_SIZE;
+      rd_data_reg <= bank(lane)(depth);
+    end if;
   end process;
+
+  rd_data <= rd_data_reg;
 end rtl;
